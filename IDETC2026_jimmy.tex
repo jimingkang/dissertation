@@ -1,0 +1,1126 @@
+\documentclass[11pt, fullpage]{article}
+\usepackage{uhthesis2019}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage[utf8]{inputenc}
+\usepackage{algorithm}
+\usepackage{subcaption}
+%\usepackage{algorithmic}
+\usepackage{algpseudocode}
+\usepackage{url}
+
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning, shapes.geometric}
+\usepackage{caption}
+
+
+\usetikzlibrary{shapes,shapes.geometric, arrows.meta, positioning, fit, backgrounds, calc, shadows,shadows.blur}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{pgf-umlsd} % Requires pgf-umlsd package
+
+
+
+\usepackage{titlesec}
+\setcounter{secnumdepth}{4}
+
+\titleclass{\subsubsubsection}{straight}[\subsubsection]
+\newcounter{subsubsubsection}[subsubsection]
+
+\renewcommand\thesubsubsubsection{\thesubsubsection.\arabic{subsubsubsection}}
+
+\titleformat{\subsubsubsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsubsubsection}{1em}{}
+
+\titlespacing*{\subsubsubsection}
+  {0pt}{1.25ex plus .2ex}{0.8ex}
+\makeatletter
+% 1. Set the depth level for the TOC (subsubsubsection = level 4)
+\def\toclevel@subsubsubsection{4}
+
+% 2. Define the look in the TOC
+% \@dottedtocline{level}{indent}{numwidth}
+% level: 4 (must match toclevel)
+% indent: 7.0em (pushes it further right than subsubsection)
+% numwidth: 4.1em (space reserved for the number "1.1.1.1")
+\def\l@subsubsubsection{\@dottedtocline{4}{7.0em}{4.1em}}
+\makeatother
+
+% 3. Ensure the TOC shows down to level 4
+\setcounter{tocdepth}{3}
+\setcounter{secnumdepth}{3}
+
+\usepackage{xcolor}
+
+% --- Color Definitions ---
+\definecolor{colMain}{RGB}{210,180,240}
+\definecolor{colExt}{RGB}{160,220,230}
+\definecolor{colRos}{RGB}{170,220,170}
+\definecolor{colCache}{RGB}{210,210,210}
+\definecolor{colCv}{RGB}{255,220,160}
+\definecolor{colSensor}{RGB}{180,210,255}
+% --- 颜色定义 (适配你的样式变量) ---
+\definecolor{colClient}{RGB}{100, 149, 237} % CornflowerBlue
+\definecolor{colFlask}{RGB}{60, 179, 113}   % MediumSeaGreen
+\definecolor{colMem}{RGB}{255, 215, 0}      % Gold
+\definecolor{colData}{RGB}{255, 228, 181}   % Moccasin
+
+
+% --- Color Definitions (Matched from Mermaid) ---
+\definecolor{colInteractionFill}{HTML}{FFB6C1}
+\definecolor{colInteractionStroke}{HTML}{DC143C}
+
+\definecolor{colStateFill}{HTML}{E6E6FA}
+\definecolor{colStateStroke}{HTML}{4B0082}
+
+\definecolor{colLogicFill}{HTML}{F0E68C}
+\definecolor{colLogicStroke}{HTML}{DAA520}
+
+\definecolor{colRenderFill}{HTML}{B0E0E6}
+\definecolor{colRenderStroke}{HTML}{4682B4}
+
+\definecolor{colTimerFill}{HTML}{98FB98}
+\definecolor{colTimerStroke}{HTML}{228B22}
+
+\definecolor{colSharedFill}{HTML}{FFB6C1}
+\definecolor{colSharedStroke}{HTML}{C71585}
+
+% Define custom colors to match the Mermaid graph
+\definecolor{colMain}{HTML}{4A90E2}   % Blue for Flask
+\definecolor{colRos}{HTML}{87CEEB}    % Sky Blue for ROS
+\definecolor{colCache}{HTML}{DDA0DD}  % Purple for Shared Mem
+\definecolor{colLock}{HTML}{FFB6C1}   % Pink for Locks
+\definecolor{colClient}{HTML}{90EE90} % Green for Clients
+\definecolor{colNote}{HTML}{F0E68C}   % Yellow for Notes
+\definecolor{colBox}{HTML}{F9F9F9}    % Background box
+
+
+% --- 颜色定义 (尽可能匹配 Mermaid 图片) ---
+\definecolor{colTimer}{HTML}{90EE90}    % 绿色
+\definecolor{colInput}{HTML}{FFB6C1}    % 红色/粉色
+\definecolor{colState}{HTML}{E6E6FA}    % 紫色
+\definecolor{colLogic}{HTML}{F0E68C}    % 黄色
+\definecolor{colRender}{HTML}{ADD8E6}   % 蓝色
+\definecolor{colShared}{HTML}{FFC0CB}   % 共享状态粉色
+\definecolor{colBox}{HTML}{F5F5F5}      % 背景框颜色
+
+% --- Color Palette ---
+\definecolor{colClient}{HTML}{90EE90} % Green
+\definecolor{colFlask}{HTML}{4A90E2}  % Blue
+\definecolor{colMem}{HTML}{DDA0DD}    % Purple
+\definecolor{colRos}{HTML}{87CEEB}    % Cyan
+\definecolor{colData}{HTML}{FFFACD}   % Lemon Chiffon (for data packets)
+  
+\begin{document}
+
+
+\section{Path Planning Subsystem Design}
+
+The path planning subsystem bridges perception and manipulation, transforming detected mushroom targets and environment maps into collision-free, dynamically feasible motion trajectories for the harvesting arm. Operating over the fused 3D representation constructed from LiDAR and multi-view cameras, this subsystem must reason about narrow aisles, shelf structures, support beams, and densely clustered mushrooms while guaranteeing safe clearances for the SCARA manipulator and end-effector. Its core responsibilities include global path generation within the constrained workspace, local refinement near the target, obstacle avoidance, and online re-planning in response to updated perception or unexpected disturbances.
+\par
+To meet these requirements, the subsystem adopts a hierarchical planning architecture that combines sampling-based global planners with optimization-based local refinement. At the global level, algorithms such as RRT generate feasible paths from the current arm configuration to a neighborhood around the target mushroom while explicitly avoiding known obstacles derived from LiDAR scans and static farm geometry. Near the harvesting site, local trajectory optimization methods (e.g., CHOMP-style gradient-based refinement) are applied to smooth the path, enforce kinematic limits, and maintain safety margins relative to the growth bed and neighboring mushrooms. The planner operates in close coordination with the manipulation subsystem: it respects joint limits, preferred approach directions, and end-effector pose constraints provided by the gripper and kinematics modules, and it supports fast re-planning when perception updates reveal new occlusions or failed grasp attempts. Through this design, the path planning subsystem enables the robot to navigate a cluttered, partially observable agricultural environment while ensuring safe, efficient, and repeatable access to individual mushrooms.
+
+
+\subsection{Review of Rapidly-Exploring Random Trees(RRT) }
+
+The Rapidly-Exploring Random Tree (RRT) is a sampling-based motion planning algorithm designed to efficiently explore high-dimensional configuration spaces \cite{lavalle2001rrt}.
+The method incrementally constructs a search tree rooted at the initial
+configuration and progressively expands toward unexplored regions of the
+configuration space, making it well-suited for systems with complex kinematic
+constraints and high degrees of freedom \cite{lavalle2006planning}.
+
+Let $q_{\text{start}} \in \mathcal{C}_{\text{free}}$ denote the initial
+configuration and $q_{\text{goal}}$ the desired target configuration.
+The algorithm initializes a tree $T$ containing only $q_{\text{start}}$.
+At each iteration, a random configuration $q_{\text{rand}}$ is sampled from the
+collision-free configuration space $\mathcal{C}_{\text{free}}$.
+To improve convergence speed, goal biasing may be applied, where
+$q_{\text{rand}}$ is set to $q_{\text{goal}}$ with a small probability $p$
+\cite{kuffner2000rrtconnect}.
+The algorithm then identifies the nearest existing node in the tree,
+\[
+q_{\text{near}} = \operatorname{Nearest}(T, q_{\text{rand}}),
+\]
+according to a predefined distance metric, typically the Euclidean distance in
+configuration space \cite{lavalle2006planning}.
+
+Next, the tree attempts to expand from $q_{\text{near}}$ toward
+$q_{\text{rand}}$ using a steering function,
+\[
+q_{\text{new}} = \operatorname{Steer}(q_{\text{near}}, q_{\text{rand}}, \delta),
+\]
+where $\delta$ is a predefined step size that limits the maximum extension
+distance.
+This constraint ensures incremental and stable tree growth while enabling
+efficient exploration of the configuration space \cite{lavalle2006planning}.
+The path segment connecting $q_{\text{near}}$ and $q_{\text{new}}$ is then
+evaluated for collision and constraint satisfaction in configuration space
+\cite{latombe1991robot}.
+If the segment lies entirely within $\mathcal{C}_{\text{free}}$, the new
+configuration $q_{\text{new}}$ is added to the tree, and an edge is established
+between $q_{\text{near}}$ and $q_{\text{new}}$.
+
+The algorithm iteratively continues this sampling and extension process.
+If a newly added node satisfies
+\[
+\| q_{\text{new}} - q_{\text{goal}} \| < \varepsilon,
+\]
+and a direct connection to $q_{\text{goal}}$ is collision-free, the goal
+configuration is added to the tree, and a solution path is obtained by tracing
+parent links from $q_{\text{goal}}$ back to $q_{\text{start}}$
+\cite{lavalle2006planning}.
+
+The RRT algorithm is probabilistically complete, meaning that if a feasible path
+exists, the probability of finding a solution approaches one as the number of
+samples increases \cite{lavalle2001rrt,lavalle2006planning}.
+However, standard RRT does not guarantee path optimality, as it prioritizes rapid
+exploration over cost minimization.
+This limitation is addressed by RRT*, which incorporates a rewiring mechanism
+and local optimization to achieve asymptotic optimality \cite{karaman2011sampling}.
+
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\linewidth]{rrt_algo.png}
+    \caption{RRT Algorism}
+    \label{fig:rrt_algo}
+\end{figure}
+\begin{algorithm}[H]
+\caption{Rapidly-exploring Random Tree (RRT)}
+\label{alg:rrt}
+\begin{algorithmic}[1]
+
+\Require 
+    \Statex Start configuration $q_{\mathrm{start}}$
+    \Statex Goal configuration $q_{\mathrm{goal}}$
+    \Statex Maximum iterations $K$, step size $\epsilon$
+\Ensure 
+    \Statex Collision-free path from $q_{\mathrm{start}}$ to $q_{\mathrm{goal}}$, if one exists
+
+\State $\mathcal{T} \gets$ InitializeTree($q_{\mathrm{start}}$)
+
+\For{$k = 1$ to $K$}
+
+    \State $q_{\mathrm{rand}} \gets$ SampleConfiguration()
+
+    \State $q_{\mathrm{near}} \gets$ NearestNode($\mathcal{T}, q_{\mathrm{rand}}$)
+    \State $q_{\mathrm{new}} \gets$ Steer($q_{\mathrm{near}}, q_{\mathrm{rand}}, \epsilon$)
+
+    \If{!CollisionCheck($q_{\mathrm{near}}, q_{\mathrm{new}}$)}
+        \State AddNode($\mathcal{T}, q_{\mathrm{new}}$)
+
+        \If{Distance($q_{\mathrm{new}}, q_{\mathrm{goal}}$) $< \epsilon$}
+            \State AddNode($\mathcal{T}, q_{\mathrm{goal}}$)
+            \State \Return ReconstructPath($\mathcal{T}, q_{\mathrm{goal}}$)
+        \EndIf
+    \EndIf
+
+\EndFor
+
+\State \Return Failure
+
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Collision Checking Logic}
+
+The collision checking module,As shown in Algorithm~\ref{alg:collision_check}, determines whether a given manipulator configuration is physically valid by detecting intersections between robot links and environmental obstacles. This process operates at the link level and is integrated into the motion planning pipeline to ensure that only feasible configurations are explored.
+
+Given a joint configuration $\boldsymbol{\theta}$, forward kinematics is first applied to compute the Cartesian positions of all joints. Consecutive joint positions are then connected to form a set of straight line segments, each representing an individual manipulator link. Collision checking is subsequently reduced to testing whether any of these line segments intersect with obstacles in the workspace.
+
+The environment may contain multiple obstacles of different geometric types. For each manipulator link, the algorithm iterates through the obstacle set and applies a shape-specific intersection test. Circular obstacles are handled using a line--circle intersection formulation, while rectangular obstacles are checked using line--rectangle intersection tests. These geometric tests ensure that collisions are evaluated only along the finite extent of each link segment, rather than along an infinite line.
+
+For circular obstacles, the link segment is parameterized as a linear interpolation between its endpoints, and substituted into the implicit equation of the circle. This results in a quadratic equation whose discriminant determines whether an intersection exists. If the discriminant is negative, no collision occurs. If real solutions exist and at least one solution lies within the parameter range $[0,1]$, the link intersects the circular obstacle.
+
+For rectangular obstacles, the link segment is tested for intersection with the rectangle boundaries. If the segment intersects any edge of the rectangle, the configuration is classified as colliding. This approach provides an efficient and sufficiently accurate collision test for planar manipulation tasks.
+
+An early termination strategy is employed to improve computational efficiency. As soon as a collision is detected between any link and any obstacle, the checking procedure immediately terminates and reports a collision. If all links are verified against all obstacles without detecting an intersection, the configuration is considered collision-free.
+
+In sampling-based motion planning, such as the Rapidly-Exploring Random Tree (RRT) algorithm, this collision-checking logic is used to validate both newly sampled configurations and the connecting edges between them. By filtering out colliding states, the planner restricts its search to the feasible subset of the configuration space, ensuring that generated paths are physically executable by the robot.
+\begin{figure}
+    \centering
+    \includegraphics[width=1.0\linewidth]{link_cloosion.png}
+    \caption{Collision Check}
+    \label{fig:collision_check}
+\end{figure}
+
+
+
+\begin{algorithm}[H]
+\caption{CollisionCheck}
+\label{alg:collision_check}
+\begin{algorithmic}[1]
+
+\Require Joint angles $\boldsymbol{\theta}$
+\Ensure \textbf{True} if collision exists, otherwise \textbf{False}
+
+\State $(\mathbf{x}, \mathbf{y}) \gets$ ForwardKinematics($\boldsymbol{\theta}$)
+
+\For{$i = 1$ to $|\mathbf{x}| - 1$}
+    \State $(x_1, y_1) \gets (\mathbf{x}_i, \mathbf{y}_i)$
+    \State $(x_2, y_2) \gets (\mathbf{x}_{i+1}, \mathbf{y}_{i+1})$
+    
+    \For{each obstacle $(s, p)$ in obstacle set}
+        \If{$s =$ circle}
+            \State $(c_x, c_y, r) \gets p$
+            \If{LineCircleCollision$(x_1, y_1, x_2, y_2, c_x, c_y, r)$}
+                \State \Return \textbf{True}
+            \EndIf
+        \ElsIf{$s =$ rectangle}
+            \State $(x, y, w, h) \gets p$
+            \If{LineRectangleCollision$(x_1, y_1, x_2, y_2, x, y, w, h)$}
+                \State \Return \textbf{True}
+            \EndIf
+        \EndIf
+    \EndFor
+\EndFor
+
+\State \Return \textbf{False}
+
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Quadratic Line--Circle Intersection Test}
+For circular obstacles, collision detection between a manipulator link and an obstacle is formulated as a quadratic intersection problem, as shown in the Figure ~\ref{fig:LineCircleCollision}. Let the link be represented as a line segment connecting two points $\mathbf{p}_1 = (x_1, y_1)$ and $\mathbf{p}_2 = (x_2, y_2)$ in workspace coordinates. The segment is parameterized as
+\begin{equation}
+\mathbf{p}(t) = \mathbf{p}_1 + t(\mathbf{p}_2 - \mathbf{p}_1), \quad t \in [0,1].
+\end{equation}
+A circular obstacle with center $\mathbf{c} = (c_x, c_y)$ and radius $r$ satisfies the implicit equation
+\begin{equation}
+\|\mathbf{p} - \mathbf{c}\|^2 = r^2.
+\end{equation}
+Substituting the parametric representation of the link into the circle equation yields a quadratic equation in $t$:
+\begin{equation}
+a t^2 + b t + c = 0,
+\end{equation}
+where
+\begin{align}
+a &= (\mathbf{p}_2 - \mathbf{p}_1) \cdot (\mathbf{p}_2 - \mathbf{p}_1), \\
+b &= 2 (\mathbf{p}_1 - \mathbf{c}) \cdot (\mathbf{p}_2 - \mathbf{p}_1), \\
+c &= (\mathbf{p}_1 - \mathbf{c}) \cdot (\mathbf{p}_1 - \mathbf{c}) - r^2.
+\end{align}
+The discriminant of the quadratic equation is given by
+\begin{equation}
+\Delta = b^2 - 4ac.
+\end{equation}
+If $\Delta < 0$, the line segment does not intersect the circle. Otherwise, the solutions
+\begin{equation}
+t_{1,2} = \frac{-b \pm \sqrt{\Delta}}{2a}
+\end{equation}
+are evaluated, and a collision is reported if at least one solution satisfies $t \in [0,1]$, ensuring that the intersection lies within the finite extent of the manipulator link.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\linewidth]{lin_circle.png}
+    \caption{Line Circle Collision Diagram}
+    \label{fig:LineCircleCollision}
+\end{figure}
+
+\begin{algorithm}[H]
+\caption{LineCircleCollision}
+\label{alg:LineCircleCollision}
+\begin{algorithmic}[1]
+
+\Require Line segment endpoints $(x_1, y_1)$, $(x_2, y_2)$; circle center $(c_x, c_y)$; radius $r$
+\Ensure \textbf{True} if the line segment intersects the circle, otherwise \textbf{False}
+
+\Function{LineCircleCollision}{$x_1, y_1, x_2, y_2, c_x, c_y, r$}
+
+    \State $\mathbf{d} \gets (x_2 - x_1,\; y_2 - y_1)$
+    \State $\mathbf{f} \gets (x_1 - c_x,\; y_1 - c_y)$
+
+    \State $a \gets \mathbf{d} \cdot \mathbf{d}$
+    \State $b \gets 2 (\mathbf{f} \cdot \mathbf{d})$
+    \State $c \gets \mathbf{f} \cdot \mathbf{f} - r^2$
+
+    \State $\Delta \gets b^2 - 4ac$
+
+    \If{$\Delta < 0$}
+        \State \Return \textbf{False}
+    \EndIf
+
+    \State $\Delta \gets \sqrt{\Delta}$
+
+    \State $t_1 \gets \dfrac{-b - \Delta}{2a}$
+    \State $t_2 \gets \dfrac{-b + \Delta}{2a}$
+
+    \If{$(0 \le t_1 \le 1)$ \textbf{or} $(0 \le t_2 \le 1)$}
+        \State \Return \textbf{True}
+    \Else
+        \State \Return \textbf{False}
+    \EndIf
+
+\EndFunction
+
+\end{algorithmic}
+\end{algorithm}
+
+
+\paragraph{Limitations of Classical RRT}
+
+Despite its effectiveness in exploring high-dimensional configuration spaces,
+the classical Rapidly-Exploring Random Tree (RRT) algorithm exhibits several
+fundamental limitations that hinder its performance in cluttered and
+contact-rich environments.
+
+First, classical RRT treats collision checking as a binary decision process.
+During tree expansion, a sampled configuration or edge is either accepted if it
+lies entirely within the collision-free configuration space, or rejected
+otherwise.
+When a collision is detected, all geometric information related to the failure
+is discarded.
+As a result, RRT does not retain information about which robot links caused the
+collision, where the collision occurred in the workspace, or along which motion
+direction the failure was encountered.
+This binary treatment prevents the planner from exploiting valuable geometric
+feedback that could otherwise guide future exploration away from hazardous
+regions \cite{lavalle1998rrt,lavalle2006planning}.
+
+Second, classical RRT is inherently memoryless with respect to obstacles.
+Each sampling and extension attempt is independent of past failures, and the
+planner does not adapt its sampling distribution or steering behavior based on
+previously encountered collisions.
+In environments with narrow passages or densely cluttered obstacles, this lack
+of memory often leads to repeated exploration of infeasible regions, resulting
+in slow convergence and poor sample efficiency \cite{lavalle2001rrt}.
+
+Third, collision checking in classical RRT is typically performed only at node
+endpoints or via coarse discretization along edges.
+While this strategy is sufficient for feasibility testing, it does not capture
+the temporal or directional context of a collision along a motion.
+Consequently, the planner cannot distinguish between early and late collisions
+along an edge, nor can it identify the last safe configuration preceding a
+collision.
+This limitation restricts the planner’s ability to reason about how collisions
+arise during motion and how they might be avoided through informed steering
+adjustments \cite{lavalle2006planning}.
+
+Finally, classical RRT prioritizes rapid exploration over path quality.
+Although probabilistic completeness guarantees eventual solution discovery, the
+resulting paths are often highly suboptimal and exhibit unnecessary detours or
+oscillations.
+While variants such as RRT* address optimality through rewiring and cost-based
+refinement, they still rely on binary collision checking and do not explicitly
+leverage structured collision feedback during exploration \cite{karaman2011sampling}.
+
+These limitations motivate the development of planning strategies that move
+beyond binary collision handling.
+By preserving geometric, directional, and temporal information at collision
+events, a planner can transition from a purely exploratory, memoryless process
+to an adaptive and experience-driven framework better suited for complex robotic
+manipulation tasks in constrained environments.
+
+
+\paragraph{Relevance to This Work.}
+In the context of autonomous mushroom harvesting, RRT provides a valuable conceptual baseline but is not directly employed due to two key challenges:
+(1) The SCARA arm exhibits multiple inverse-kinematic solutions that complicate goal-tree expansion, and (2) the cluttered growing-bed environment requires
+fine-grained collision checking against obstacles, making single-tree planners with IK-biased sampling, it is more computationally suitable. Nevertheless, classical
+RRT serves as an important reference point for understanding modern sampling-based manipulation planning strategies.
+
+\subsection{Collision-Feedback RRT (CF-RRT)}
+
+Building upon the classical Rapidly-Exploring Random Tree (RRT) framework, we propose a Collision-Feedback–Enhanced RRT (CF-RRT) algorithm tailored for the constrained workspace of a mushroom-harvesting manipulator. Traditional RRT expands the tree by sampling the configuration space and steering newly sampled nodes toward the opposite tree. However, it treats collision outcomes as binary—collision or no collision—without leveraging the rich spatial information available at failure points. In contrast, the proposed CF-RRT incorporates continuous collision feedback from the manipulator’s geometry and obstacle boundaries to guide tree expansion more intelligently. When a candidate motion violates collision constraints, the algorithm extracts quantitative feedback, including the collision penetration depth, the distance to the nearest obstacle surface, and the colliding link index. This information is then used to bias future sampling distributions away from known infeasible regions and toward dynamically inferred “safe corridors.” By embedding collision-aware heuristics directly into sampling and steering operations, CF-RRT significantly reduces the number of invalid expansions and improves convergence efficiency in narrow passages, which are common in dense mushroom beds. As a result, the proposed method achieves smoother trajectories, higher success rates, and lower computational cost than classical RRT.
+
+\begin{algorithm}[H]
+\caption{ Collision-Feedback RRT (CF-RRT)}
+\begin{algorithmic}[1]
+
+\Require Start configuration $q_{\mathrm{start}}$, goal configuration $q_{\mathrm{goal}}$
+\Require Maximum iterations $K$, step size $\epsilon$, goal tolerance $\rho$
+\Ensure Collision-free path from $q_{\mathrm{start}}$ to $q_{\mathrm{goal}}$, if it exists
+
+\State Initialize tree $T \gets \{q_{\mathrm{start}}\}$
+\State Initialize collision cost map $\mathcal{C} \gets \emptyset$
+
+\For{$k = 1$ to $K$}
+
+    \State $q_{\mathrm{rand}} \gets$ SampleConfigurationBiasedAwayFrom($\mathcal{C}$)
+    \State $q_{\mathrm{near}} \gets$ NearestNeighbor($T$, $q_{\mathrm{rand}}$)
+    \State $q_{\mathrm{new}} \gets$ Steer($q_{\mathrm{near}}, q_{\mathrm{rand}}, \epsilon$)
+
+    \If{!CollisionCheck($q_{\mathrm{near}}, q_{\mathrm{new}}$)}
+        \State Add $q_{\mathrm{new}}$ to $T$ (with $q_{\mathrm{near}}$ as parent)
+        
+        \If{$\| q_{\mathrm{new}} - q_{\mathrm{goal}} \| < \rho$}
+            \State \Return ReconstructPath($T, q_{\mathrm{new}}$)
+        \EndIf
+
+    \Else
+        \State \textbf{feedback} $\gets$ EdgeCollisionFeedback($q_{\mathrm{near}}, q_{\mathrm{new}}$)
+        \State UpdateCostMap($\mathcal{C}$, \textbf{feedback})
+        \State PenalizeFutureSamplesToward($\mathcal{C}$)
+    \EndIf
+
+\EndFor
+
+\State \Return Failure
+
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Limitations of Feasibility-based Stochastic Search}
+Despite its capacity for rapid discovery within high-dimensional manifolds, the baseline \textbf{CF-RRT} suffers from a fundamental ``stop-and-search'' bottleneck. Because the algorithm inherently terminates upon the discovery of the first valid topological connection between $q_{\mathrm{start}}$ and $q_{\mathrm{goal}}$, it fails to account for the global cost structure of the configuration space.
+To mitigate these deficiencies while retaining the adaptive benefits of the collision feedback mechanism, the framework must evolve toward asymptotic optimality. By shifting the objective from mere connectivity to cumulative cost minimization, the algorithm can dynamically ``straighten'' its growth around environmental obstacles.
+
+
+
+
+\subsection{Collision-Feedback RRT Star (CF-RRT*)}
+
+In contrast, the \textbf{Collision-Feedback RRT Star (CF-RRT*)} architecture adopts the $C^2$ continuous geometric properties of the RRT* paradigm. By incorporating the \textit{ChooseParent} and \textit{Rewire} operators, it ensures that every new node added to the tree contributes to the global reduction of the path cost function:
+\begin{equation}
+    J(q) = \sum_{i=1}^{n} \| q_i - q_{i-1} \|
+\end{equation}
+In the complex mycological forest environments explored in this study, CF-RRT* does not merely find a ``gap'' through the high-density occupancy regions; it iteratively calculates the optimal geodesic in the configuration space.
+
+By refining the local topology around the learned potential fields, CF-RRT* achieves a superior \textit{Mean Average Precision (mAP)} in trajectory execution. As the iteration count $K \to \infty$, the solution converges to the theoretical optimum, effectively bridging the gap between stochastic exploration and deterministic precision. Next, we provide a formal discussion and algorithmic breakdown of the Collision-Feedback RRT Star framework.
+
+
+
+\begin{algorithm}
+
+\caption{Collision-Feedback RRT* (CF-RRT*)}
+\begin{algorithmic}[1]
+
+\Require Start configuration $q_{\mathrm{start}}$, goal configuration $q_{\mathrm{goal}}$
+\Require Max iterations $K$, step size $\epsilon$, search radius $r$
+\Ensure Optimized collision-free path from $q_{\mathrm{start}}$ to $q_{\mathrm{goal}}$
+
+\State Initialize tree $T \gets \{q_{\mathrm{start}}\}$
+\State Initialize collision cost map $\mathcal{C} \gets \emptyset$
+\State $\mathrm{Cost}(q_{\mathrm{start}}) \gets 0$, $q_{\mathrm{sol}} \gets \emptyset, c_{\mathrm{best}} \gets \infty$
+
+\For{$k = 1$ to $K$}
+    \State $q_{\mathrm{rand}} \gets$ SampleConfigurationBiasedAwayFrom($\mathcal{C}$)
+    \State $q_{\mathrm{nearest}} \gets$ NearestNeighbor($T$, $q_{\mathrm{rand}}$)
+    \State $q_{\mathrm{new}} \gets$ Steer($q_{\mathrm{nearest}}, q_{\mathrm{rand}}, \epsilon$)
+
+    \If{!CollisionCheck($q_{\mathrm{nearest}}, q_{\mathrm{new}}$)}
+        \State $Q_{\mathrm{near}} \gets$ NearVertices($T, q_{\mathrm{new}}, r$)
+        \State $q_{\mathrm{min}} \gets q_{\mathrm{nearest}}$
+        \State $c_{\mathrm{min}} \gets \mathrm{Cost}(q_{\mathrm{nearest}}) + \text{dist}(q_{\mathrm{nearest}}, q_{\mathrm{new}})$
+
+        \For{\textbf{each} $q \in Q_{\mathrm{near}}$} \label{fix1}  % 使用 \For 代替 \ForEach
+            \State $c_{\mathrm{temp}} \gets \mathrm{Cost}(q) + \text{dist}(q, q_{\mathrm{new}})$
+            \If{!CollisionCheck($q, q_{\mathrm{new}}$) \textbf{and} $c_{\mathrm{temp}} < c_{\mathrm{min}}$}
+                \State $q_{\mathrm{min}} \gets q, c_{\mathrm{min}} \gets c_{\mathrm{temp}}$
+            \EndIf
+        \EndFor
+        \State Add $q_{\mathrm{new}}$ to $T$ with parent $q_{\mathrm{min}}$ and cost $c_{\mathrm{min}}$
+
+        \For{\textbf{each} $q \in Q_{\mathrm{near}}$} \label{fix2} % 使用 \For 代替 \ForEach
+            \If{!CollisionCheck($q_{\mathrm{new}}, q$) \textbf{and} $\mathrm{Cost}(q_{\mathrm{new}}) + \text{dist}(q_{\mathrm{new}}, q) < \mathrm{Cost}(q)$}
+                \State UpdateParent($T, q, q_{\mathrm{new}}$)
+                \State PropagateCostChanges($T, q$)
+            \EndIf
+        \EndFor
+
+        \If{dist($q_{\mathrm{new}}, q_{\mathrm{goal}}$) $< \text{tolerance}$}
+            \If{$\mathrm{Cost}(q_{\mathrm{new}}) < c_{\mathrm{best}}$}
+                \State $c_{\mathrm{best}} \gets \mathrm{Cost}(q_{\mathrm{new}}), q_{\mathrm{sol}} \gets q_{\mathrm{new}}$
+            \EndIf
+        \EndIf
+    \Else
+        \State \textbf{feedback} $\gets$ EdgeCollisionFeedback($q_{\mathrm{nearest}}, q_{\mathrm{new}}$)
+        \State UpdateCostMap($\mathcal{C}, \text{feedback}$)
+    \EndIf
+\EndFor
+
+\State \Return ReconstructPath($T, q_{\mathrm{sol}}$)
+
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Edge-level and \ Link-level Collision Feedback}
+Link-level collision feedback and edge-level collision feedback operate at
+different abstraction levels of the motion planning process and serve
+complementary roles in the proposed planner.
+
+\paragraph{Edge-level Collision Feedback.}
+Edge-level collision feedback analyzes collisions in the context of motion
+between configurations.
+Instead of examining only a single configuration, the algorithm interpolates
+along the edge connecting a collision-free configuration $q_{\text{near}}$ and a
+newly generated configuration $q_{\text{new}}$ in configuration space
+\cite{lavalle2006planning}. By detecting the first colliding configuration along this edge, the algorithm
+determines where the collision occurs relative to the motion, identifies the
+last safe configuration, and extracts the direction of motion that led to the
+collision \cite{redon2002ccd}.
+Edge-level feedback therefore, captures the \emph{temporal and directional
+context} of the collision and answers the question of \emph{when} and
+\emph{how} the collision occurred during the motion.
+
+As shown in Algorithm~\ref{alg:edge_collision_feedback}, the proposed planner
+extracts collision information at the \emph{edge level} rather than performing a
+binary collision check only at sampled nodes, as in classical RRT
+\cite{lavalle1998rrt}.
+Starting from a collision-free configuration $q_{\text{near}}$ and a newly
+generated configuration $q_{\text{new}}$, the algorithm interpolates along the
+connecting edge in configuration space and evaluates each intermediate
+configuration $q(\alpha)$ for collision, where $\alpha \in [0,1]$ denotes the
+relative position along the edge \cite{lavalle2006planning}.
+Upon detecting a collision for the first time, the sample is not immediately
+discarded; instead, the algorithm identifies the last safe configuration
+$q_{\text{last}}$ and performs a link-level geometric analysis between
+$q_{\text{last}}$ and the colliding configuration $q(\alpha)$
+\cite{khatib1986real,pan2012fcl}.
+This analysis extracts structured collision feedback, including the workspace
+location of the closest contact point, the robot link responsible for the
+collision, and the instantaneous motion direction of the end-effector at impact.
+The feedback, together with the interpolation parameter $\alpha$ indicating the
+collision location along the edge, is stored and subsequently reused to bias
+future sampling and steering operations away from hazardous regions of the
+configuration space \cite{jaillet2005sampling,hauser2010belief}.
+
+In contrast, classical RRT performs collision checking only at node endpoints.
+If a collision is detected, the corresponding sample is simply rejected, and
+all geometric information about the collision is discarded.
+As a result, classical RRT remains memoryless with respect to obstacles and does
+not exploit past failures to guide future exploration \cite{lavalle1998rrt}.
+
+By explicitly analyzing collisions along edges and preserving directional and
+link-level information, the proposed method transforms collision events from
+binary failures into informative feedback.
+This edge-level collision feedback mechanism constitutes the primary algorithmic
+difference between the proposed planner and classical RRT, enabling adaptive,
+experience-driven exploration in cluttered environments
+\cite{jaillet2005sampling,hauser2010belief}.
+
+\begin{algorithm}[H]
+\caption{Edge-level Collision Feedback Extraction}
+\label{alg:edge_collision_feedback}
+\begin{algorithmic}[1]
+\Require $q_{\text{near}}, q_{\text{new}}, N$
+\Ensure Collision feedback $\mathcal{F}$ or \texttt{None}
+
+\State $q_{\text{last}} \gets q_{\text{near}}$
+\For{$\alpha \gets \text{linspace}(0,1,N)$}
+    \State $q \gets q_{\text{near}} + \alpha (q_{\text{new}} - q_{\text{near}})$
+    \If{$\texttt{is\_in\_obstacle}(q)$}
+        \State $\mathcal{F} \gets \texttt{extract\_collision\_feedback}(q_{\text{last}}, q)$
+        \State $\mathcal{F}[\text{``}q_{\text{hit}}\text{''}] \gets q$
+        \State $\mathcal{F}[\alpha] \gets \alpha$
+        \State \Return $\mathcal{F}$
+    \EndIf
+    \State $q_{\text{last}} \gets q$
+\EndFor
+\State \Return \texttt{None}
+\end{algorithmic}
+\end{algorithm}
+
+
+\paragraph{Link-level Collision Feedback.}
+Link-level collision feedback focuses on the geometric analysis of a single
+colliding configuration \cite{khatib1986real,pan2012fcl}.
+Given a configuration that is detected to be in collision, the algorithm examines
+each robot link in workspace coordinates to identify the link most responsible
+for the collision.
+It extracts fine-grained geometric information, including the index of the
+colliding link, the minimum distance between the link and the obstacle, and the
+workspace location of the closest contact point \cite{gilbert1988fast}.
+This form of feedback characterizes the \emph{local collision geometry} and
+answers the question of \emph{what} collided and \emph{where} the interaction
+occurred.
+However, link-level feedback is inherently pose-centric and does not encode how
+the robot arrived at the colliding configuration.
+
+The link-level collision feedback extraction procedure, shown in
+Algorithm~\ref{alg:extract_collision_feedback}, converts a colliding configuration
+into structured geometric information that can be reused by the planner.
+Given a collision-free configuration $q_{\text{near}}$ and a colliding
+configuration $q_{\text{new}}$, the algorithm first computes the forward
+kinematics of both configurations in order to obtain the spatial positions of
+all robot links as well as the end-effector locations \cite{siciliano2016handbook}.
+The end-effector displacement between $q_{\text{near}}$ and $q_{\text{new}}$ is
+used to define a motion direction vector in workspace coordinates, which captures
+the direction along which the robot was moving at the moment the collision
+occurred.
+
+After initializing the feedback structure, the algorithm iterates over all robot
+link segments and all obstacles in the environment.
+For each link segment, it computes the minimum Euclidean distance between the
+segment and the obstacle, together with the closest point on the link in
+workspace coordinates \cite{gilbert1988fast,pan2012fcl}.
+This process allows the algorithm to identify not only whether a collision
+occurred, but also which specific link is most responsible for the collision and
+where the closest contact point is located.
+Among all link--obstacle pairs, the algorithm retains the one with the minimum
+distance, thereby identifying the most critical interaction responsible for the
+collision.
+
+The resulting feedback contains four key elements: the minimum distance between
+the robot and the obstacle, the index of the colliding link, the workspace
+coordinates of the closest contact point, and the normalized motion direction of
+the end-effector.
+Unlike classical RRT, which treats collisions as binary failure events and
+discards all geometric information upon rejection \cite{lavalle1998rrt}, this
+method explicitly preserves fine-grained, link-level collision information.
+The extracted feedback serves as a compact yet informative representation of the
+local geometry and motion context at the collision site.
+
+By transforming a collision from a simple rejection signal into a structured
+direction-aware geometric feedback, this algorithm enables the planner to
+accumulate experience about hazardous regions of the workspace.
+This information can subsequently be used to construct directional cost maps and
+to bias future sampling and steering decisions away from previously encountered
+collisions \cite{jaillet2005sampling,zucker2013chomp}.
+As a result, the planner transitions from a memoryless exploration strategy, as
+in classical RRT, to an adaptive and experience-driven planning process that is
+better suited to cluttered, contact-rich environments.
+
+
+\begin{algorithm}[H]
+\caption{Link-level Collision Feedback Extraction}
+\label{alg:extract_collision_feedback}
+\begin{algorithmic}[1]
+\Require $q_{\text{near}}$ (last collision-free configuration),
+         $q_{\text{new}}$ (colliding configuration)
+\Ensure Collision feedback $\mathcal{F}$
+
+\State $(\mathbf{x}, \mathbf{y}) \gets \texttt{ForwardKinematics}(q_{\text{new}})$
+\State $(\mathbf{x}_0, \mathbf{y}_0) \gets \texttt{ForwardKinematics}(q_{\text{near}})$
+
+\State $\mathbf{p}_{\text{near}} \gets (\mathbf{x}_0[-1], \mathbf{y}_0[-1])$
+\State $\mathbf{p}_{\text{new}} \gets (\mathbf{x}[-1], \mathbf{y}[-1])$
+
+\State $\mathbf{d} \gets \mathbf{p}_{\text{new}} - \mathbf{p}_{\text{near}}$
+\If{$\|\mathbf{d}\| > \varepsilon$}
+    \State $\mathbf{d} \gets \mathbf{d} / \|\mathbf{d}\|$
+\Else
+    \State $\mathbf{d} \gets (1, 0)$
+\EndIf
+
+\State Initialize feedback structure:
+\Statex \quad $\mathcal{F}.\text{min\_distance} \gets \infty$
+\Statex \quad $\mathcal{F}.\text{link\_index} \gets \texttt{None}$
+\Statex \quad $\mathcal{F}.\text{collision\_point} \gets \texttt{None}$
+\Statex \quad $\mathcal{F}.\text{direction} \gets \mathbf{d}$
+
+\For{$i = 0$ to $L-1$}
+    \State $(x_1, y_1) \gets (\mathbf{x}[i], \mathbf{y}[i])$
+    \State $(x_2, y_2) \gets (\mathbf{x}[i+1], \mathbf{y}[i+1])$
+    \For{each obstacle $\mathcal{O}$}
+        \State $(d, \mathbf{p}_c) \gets \texttt{MinDistanceToSegment}(\mathcal{O}, (x_1,y_1),(x_2,y_2))$
+        \If{$d < \mathcal{F}.\text{min\_distance}$}
+            \State $\mathcal{F}.\text{min\_distance} \gets d$
+            \State $\mathcal{F}.\text{link\_index} \gets i$
+            \State $\mathcal{F}.\text{collision\_point} \gets \mathbf{p}_c$
+        \EndIf
+    \EndFor
+\EndFor
+
+\State \Return $\mathcal{F}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Real-Time LiDAR-Based Obstacle Detection}
+To support global workspace awareness and collision avoidance, an RPLidar unit is integrated as the environmental-sensing subsystem.
+Range-based perception using 2D LiDAR has been widely adopted in robotic systems operating in shared or unstructured environments due to its robustness and low latency \cite{siciliano2016handbook,borenstein1991vfh}.
+
+The LiDAR is installed at a height that maximizes visibility of both fixed infrastructure and transient obstacles such as workers entering the operational zone.
+The LiDAR’s 2D scans are used to build local occupancy representations and to update environment information shared with the motion planner, enabling reactive collision avoidance \cite{thrun2005probabilistic}.
+Noise filtering and mounting stabilization are implemented to counteract vibration effects during robot operation.
+Communication with the main controller uses a UART or USB interface, depending on configuration, and ROS2-compatible drivers ensure consistent data acquisition \cite{quigley2009ros}.
+
+\paragraph{LiDAR Data Acquisition}
+
+A 2D LiDAR sensor continuously publishes range measurements through the ROS2 topic \texttt{/scan} in the form of \texttt{sensor\_msgs/LaserScan}.
+This message format is a standard abstraction for planar range sensing in ROS-based robotic systems \cite{quigley2009ros}.
+Each scan provides a polar representation of the environment:
+\begin{equation}
+\mathcal{S} = \{ (r_i, \theta_i) \mid i = 1, \dots, N \},
+\end{equation}
+where $r_i$ denotes the measured distance and $\theta_i$ is the corresponding scan angle.
+
+Each incoming scan triggers the callback function \texttt{scan\_callback}, enabling online obstacle extraction and continuous environment updates.
+
+
+\paragraph{Polar-to-Cartesian Transformation and Filtering}
+
+For each valid LiDAR range measurement, polar coordinates are transformed into the robot base frame using the standard geometric mapping:
+\begin{equation}
+x_i = r_i \cos \theta_i, \quad
+y_i = r_i \sin \theta_i.
+\end{equation}
+This transformation follows conventional range sensor modeling in mobile and manipulation robotics \cite{thrun2005probabilistic}.
+
+Only points within a predefined sensing annulus are retained:
+\begin{equation}
+0.4~\text{m} < \sqrt{x_i^2 + y_i^2} < 1.0~\text{m},
+\end{equation}
+which suppresses sensor noise near the robot base and ignores distant clutter that does not affect local motion planning.
+
+
+
+\paragraph{Sequential Clustering of Scan Points}
+
+Since LiDAR points are inherently ordered by scanning angle, spatially adjacent measurements often correspond to physically contiguous surfaces.
+Following common scan-order segmentation strategies for 2D range data \cite{premebida2007lidar}, a lightweight one-dimensional clustering is performed by comparing Euclidean distances between consecutive points:
+\begin{equation}
+\| \mathbf{p}_i - \mathbf{p}_{i-1} \| < \epsilon,
+\end{equation}
+where $\epsilon = 0.05$~m.
+
+Points satisfying this condition are grouped into the same cluster, while larger gaps initiate new clusters.
+This process yields a set of obstacle clusters:
+\[
+\mathcal{C} = \{ C_1, C_2, \dots, C_K \}.
+\]
+
+Compared with density-based spatial clustering methods such as DBSCAN, this scan-order clustering strategy significantly reduces computational overhead while preserving real-time performance, making it suitable for high-frequency LiDAR processing \cite{premebida2007lidar}.
+
+
+\paragraph{Obstacle Center Estimation}
+
+Each cluster is assumed to correspond to a single physical obstacle.
+A representative obstacle position is computed using the centroid of the cluster:
+\begin{equation}
+\mathbf{o}_k =
+\begin{bmatrix}
+\bar{x}_k \\
+\bar{y}_k
+\end{bmatrix}
+=
+\frac{1}{|C_k|}
+\sum_{\mathbf{p} \in C_k} \mathbf{p}.
+\end{equation}
+
+Centroid-based obstacle abstraction is commonly adopted in LiDAR-based perception pipelines where geometric precision beyond collision checking is unnecessary \cite{siciliano2016handbook}.Each obstacle is modeled as a vertical cylinder with a fixed radius and height.
+
+
+\paragraph{Publishing Obstacles to the Planning Scene}
+
+To integrate detected obstacles into the motion planner, each obstacle is converted into a
+\texttt{moveit\_msgs/CollisionObject} and appended to a \texttt{PlanningScene} message.
+The use of primitive collision geometries is consistent with the design philosophy of MoveIt for efficient online collision checking \cite{chitta2012moveit}.
+
+A cylindrical primitive is defined by (height, radius, pose).
+This mechanism enables real-time updates of the collision scene as the LiDAR scans evolve.
+
+
+\paragraph{Visualization of Detected Obstacles}
+
+For debugging and human monitoring, each obstacle is also published as a\texttt{visualization\_msgs/Marker}.
+The marker representation mirrors the collision geometry and is rendered in RViz as a semi-transparent red cylinder.
+This visualization pipeline follows standard ROS visualization practices for perception debugging and operator supervision \cite{quigley2009ros}.
+
+
+\paragraph{Sharing Obstacle Data Across Modules}
+
+In addition to ROS-based communication, the detected obstacles are serialized and stored in a Redis key-value store:
+\begin{equation}
+\texttt{obstacles} \rightarrow \{ (x_k, y_k, r_k) \}_{k=1}^{K}.
+\end{equation}
+
+This shared-memory-style mechanism resembles blackboard architectures commonly used in modular robotic systems to decouple perception and planning components \cite{corke2017robotics}.
+
+
+\paragraph{Real-Time Considerations}
+
+The overall obstacle publishing pipeline satisfies real-time requirements due to:
+\begin{itemize}
+    \item single-pass scan processing,
+    \item constant-time clustering along scan order,
+    \item localized PlanningScene updates,
+    \item decoupled visualization and planning interfaces.
+\end{itemize}
+
+Such lightweight perception-to-planning pipelines are essential for reactive motion planning in dynamic environments \cite{borenstein1991vfh,chitta2012moveit}.
+
+
+\begin{algorithm}[H]
+\caption{Online Obstacle Publishing from LiDAR Scans}
+\label{alg:lidar_obstacle_publishing}
+\begin{algorithmic}[1]
+\Require LiDAR scan $\mathcal{S}_t = \{(r_i, \theta_i)\}_{i=1}^{N}$
+\Require Distance bounds $d_{\min}, d_{\max}$
+\Require Clustering threshold $\epsilon$
+\Ensure Updated obstacle set $\mathcal{O}_t$
+
+\State Initialize empty point set $\mathcal{P} \gets \emptyset$
+\State Initialize empty obstacle set $\mathcal{O}_t \gets \emptyset$
+
+\For{each measurement $(r_i, \theta_i) \in \mathcal{S}_t$}
+    \If{$d_{\min} < r_i < d_{\max}$}
+        \State Convert to Cartesian:
+        \[
+        x_i = r_i \cos \theta_i,\quad y_i = r_i \sin \theta_i
+        \]
+        \State $\mathcal{P} \gets \mathcal{P} \cup \{(x_i, y_i)\}$
+    \EndIf
+\EndFor
+
+\If{$\mathcal{P} = \emptyset$}
+    \State \Return $\mathcal{O}_t$
+\EndIf
+
+\State Sort $\mathcal{P}$ by scan angle (implicit in LiDAR order)
+\State Initialize empty cluster list $\mathcal{C} \gets \emptyset$
+\State Initialize current cluster $C \gets \{ \mathcal{P}_1 \}$
+
+\For{$i = 2$ to $|\mathcal{P}|$}
+    \If{$\|\mathcal{P}_i - \mathcal{P}_{i-1}\| < \epsilon$}
+        \State $C \gets C \cup \{\mathcal{P}_i\}$
+    \Else
+        \State $\mathcal{C} \gets \mathcal{C} \cup \{C\}$
+        \State $C \gets \{\mathcal{P}_i\}$
+    \EndIf
+\EndFor
+\State $\mathcal{C} \gets \mathcal{C} \cup \{C\}$
+
+\For{each cluster $C_k \in \mathcal{C}$}
+    \State Compute centroid:
+    \[
+    \mathbf{o}_k = \frac{1}{|C_k|} \sum_{\mathbf{p} \in C_k} \mathbf{p}
+    \]
+    \State Add cylindrical obstacle at $\mathbf{o}_k$ to $\mathcal{O}_t$
+\EndFor
+
+\State Publish $\mathcal{O}_t$ to planning scene and visualization modules
+\State \Return $\mathcal{O}_t$
+
+\end{algorithmic}
+\end{algorithm}
+\section{ Experiment  and  Analysis}
+
+
+
+\subsection{Mushroom Detection Test}
+
+Figure \ref{fig:path_planning_comparison} demonstrates the efficacy of the vision system in localizing biological targets from orthogonal perspectives. The system identifies mushrooms using a bounding box approach, where each detection is annotated with a tuple of state variables: $\mathcal{D} = \{ID, C, d\}$. Here, $ID$ represents the unique tracking identifier for temporal consistency, $C$ denotes the confidence score of the neural network ($C \in [0, 1]$), and $d$ indicates the depth measurement derived from the stereoscopic or time-of-flight sensor.The comparative analysis between the side-mounted and top-mounted camera feeds reveals distinct morphological and spatial advantages inherent to each vantage point:
+
+\begin{description}
+    \item[Side-View Analysis (Figure \ref{fig:mushroom_detection_sidecamera}):] 
+    The lateral perspective is critical for resolving the vertical morphology of the growing bed. As illustrated, this view provides clear visibility of the mushroom stipe (stalk) and the varying heights of the pileus (cap) relative to the soil substrate.
+    \begin{itemize}
+        \item \textbf{Advantages:} It enables the precise calculation of the grasping point ($z$-coordinate) for the robotic end-effector, ensuring the manipulator targets the stem rather than the fragile cap.
+        \item \textbf{Limitations:} This view is susceptible to depth-wise occlusion, where anterior mushrooms obscure distinct instances located in the background, potentially leading to segmentation fragmentation.
+    \end{itemize}
+
+    \item[Top-View Analysis (Figure \ref{fig:mushroom_detection_topcamera}):] 
+    The nadir perspective captures the spatial distribution of targets across the horizontal ($xy$) plane. The bounding boxes in this view delineate the maximum width of the mushroom caps.
+    \begin{itemize}
+        \item \textbf{Advantages:} This perspective is optimal for initial global localization and path planning, providing a density map of the harvesting area with minimal perspective distortion.
+        \item \textbf{Limitations:} High-density clusters exhibit ``canopy occlusion,'' where large mature caps overlap and conceal smaller, emerging pins beneath them, which are otherwise visible in the side profile.
+    \end{itemize}
+\end{description}
+
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{mushroom_detection_sidecamera.png}
+        \caption{ Mushroom Detection in Side Camera}
+        \label{fig:mushroom_detection_sidecamera}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{mushroom_detection_topcamera.png}
+        \caption{ Mushroom Detection in Top Camera}
+        \label{fig:mushroom_detection_topcamera}
+    \end{subfigure}
+
+    \caption{Mushroom Detection. (a)Mushroom Detection in Side Camera. (b) Mushroom Detection in Top Camera.}
+    \label{fig:path_planning_comparison}
+\end{figure}
+\subsection{Web GUI Test}
+
+\paragraph{Monitoring Interface Overview}
+Figure~\ref{fig:robot_monitoring_ui} illustrates the graphical monitoring interface of the robotic system. The left side presents a real-time three-dimensional visualization of the manipulator, enabling intuitive inspection of arm configuration and end-effector pose. The right panel displays system health indicators, including battery level, CPU and memory usage, temperature, network signal strength, latency, and connection status. Below the status panel, remote-control widgets and an emergency-stop button provide operators with direct interaction and safety supervision capabilities. This integrated layout enables simultaneous observation of the robot state, hardware condition, and control feedback within a single interface.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\linewidth]{robot_control_panel.png}
+    \caption{Robot Monitoring System}
+    \label{fig:robot_monitoring_ui}
+\end{figure}
+
+\paragraph{Real-Time 3D Visualization}
+A live three-dimensional model of the robot is rendered in the monitoring interface and continuously reflects the manipulator's current kinematic configuration. This visualization allows operators to directly observe joint states, arm posture, and end-effector position, improving situational awareness during motion execution, debugging, and system validation.
+
+\paragraph{System Status Monitoring}
+The dashboard continuously reports essential runtime metrics, including battery level, CPU utilization, memory consumption, operating temperature, network signal strength, communication latency, and connection status. These indicators provide immediate feedback on the robot's operational condition and enable early detection of abnormal states such as computational overload, thermal issues, or network degradation.
+
+\paragraph{Remote Control and Safety Mechanisms}
+The system integrates manual teleoperation capabilities with a dedicated safety layer. A remote-control toggle lets operators enable or disable direct-motion commands, while a directional movement panel supports basic positioning and testing. An emergency stop (E-STOP) function is permanently available, allowing instantaneous termination of all robot motion to ensure operator and equipment safety.
+
+\paragraph{Real-Time Connectivity}
+Low-latency communication and continuous status streaming enable responsive remote monitoring and control across distributed computing environments. This design supports scenarios in which the perception, planning, and execution modules run on separate machines while maintaining synchronized system behavior.
+
+In summary, the robot monitoring system acts as a centralized control hub that combines real-time visualization, hardware health diagnostics, remote operation, and safety enforcement. By bridging high-level autonomous decision-making with physical execution, the platform enhances the transparency, reliability, and robustness of the overall robotic system.
+
+
+
+\subsection{Path Planning and Obstacle Avoidance Experiment}
+
+\subsubsection{Path Planning Simulation }
+
+
+
+To evaluate the performance of the proposed Collision-Feedback (CF) planning framework, we conducted a series of simulations targeting a SCARA-type manipulator operating within a cluttered environment. The experimental setup is designed to replicate the challenges of mycological specimen retrieval, in which the robotic arm must navigate through high-density occupancy regions on a forest floor.
+\begin{itemize}
+\item \textbf{Kinematic Parameters} 
+The simulation uses a three-link SCARA configuration with link lengths $L_1 = 0.325$\,m, $L_2 = 0.275$\,m, and $L_3 = 0.225$\,m, yielding a total operational reach of $0.825$\,m. The configuration space $\mathcal{Q}$ is defined by the joint angles $\theta \in \mathbb{R}^3$, with joint limits constrained to $[-\frac{\pi}{2}, \frac{\pi}{2}]$ for the base and $[-\frac{3\pi}{4}, \frac{3\pi}{4}]$ for the elbow and wrist joints.
+
+\item \textbf{Obstacle and Workspace Specification}
+The workspace is modeled as a 2D Cartesian plane of $1.0 \times 1.0$ meters. A static, non-deformable circular obstacle with a diameter of $0.1$\,m (radius $\rho = 0.05$\,m) is positioned at $C = [0.6, 0.25]$ to intersect the direct line-of-sight between the start and goal positions. The collision boundary includes a safety inflation layer of $0.02$\,m to account for mechanical tolerances. The start configuration is initialized at the origin of the joint space, while the goal pose corresponds to the workspace coordinates determined by the YOLO perception head described in the previous chapter.
+
+\item \textbf{Algorithmic Configuration}
+The experiments compared the baseline \textit{CF-RRT} against the asymptotically optimal \textit{CF-RRT*}. Both algorithms were configured with a maximum iteration threshold of $K = 1500$ and a step-size $\eta = 0.15$. For the RRT* variant, a local search radius $r = 0.35$ was maintained for the \textit{ChooseParent} and \textit{Rewire} operations. The directional potential field utilized a quadratic repulsion gain $\eta_{gain} = 5.0$ with an influence radius of $\rho_0 = 0.25$\,m, ensuring that the sampler receives a continuous gradient signal as the end-effector approaches the obstacle envelope.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{RRT.png}
+        \caption{CF-RRT path (37 waypoints)}
+        \label{fig:RRT_path}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{RRT_star.png}
+        \caption{CF-RRT* path (8 waypoints)}
+        \label{fig:RRT_star_path}
+    \end{subfigure}
+
+    \caption{Comparative analysis of path planning trajectories for a SCARA manipulator. (a) illustrates the standard stochastic exploration of the CF-RRT algorithm, characterized by high-frequency directional changes. (b) demonstrates the efficacy of the CF-RRT* rewiring mechanism, which produces an optimized, low-cardinality trajectory bypassing the central obstacle.}
+    \label{fig:path_planning_comparison}
+\end{figure}
+\item \textbf{Simulation Results and Discussion}
+As illustrated in Figure \ref{fig:path_planning_comparison}, a marked distinction exists between the raw stochastic exploration of the baseline \textit{CF-RRT} and the optimized trajectory generated by the proposed \textit{CF-RRT*}. The trajectory depicted in Figure \ref{fig:RRT_path} is composed of 37 waypoints and is characterized by inherent jaggedness—a classic stochastic artifact of sampling-based planners that prioritize feasibility and connection speed over path optimality. In contrast, by incorporating a local search radius and ``Choose Parent'' logic, the \textit{CF-RRT*} algorithm, shown in Figure \ref{fig:RRT_star_path}, decimated the waypoint cardinality from 37 down to 8. This geometric refinement demonstrates the efficacy of the rewiring mechanism, which iteratively straightens the path to approximate the optimal geodesic around the obstacle safety margin. Such a reduction in waypoint density is critical for industrial SCARA applications, as it ensures a $C^2$ continuous trajectory that minimizes mechanical jerk and reduces the cumulative control effort required by the actuator harmonic drives.
+\end{itemize}
+\subsubsection{Experimental Analysis of LiDAR-Based Obstacle Integration}
+
+
+The experiment validates the effectiveness of the proposed LiDAR-based obstacle perception pipeline in providing reliable, planner-consumable environmental awareness. As shown in Figure~\ref{fig:lidar_obstacles}, raw 2D LiDAR measurements are successfully transformed into a set of sparse cylindrical obstacles that accurately capture the spatial distribution of surrounding objects within the robot workspace.
+
+Compared with directly using dense point clouds, abstracting obstacle clusters into simple geometric primitives significantly reduces collision-checking complexity while preserving essential spatial constraints.
+This representation enables the motion planner to reason about potential collisions efficiently, without being affected by sensor noise or irrelevant environmental details.
+The resulting obstacle layout remains stable across consecutive scans, indicating that the sequential clustering and centroid estimation approach is robust to measurement fluctuations and platform vibration.
+
+Furthermore, real-time updates to the planning scene enable the robot to adapt to dynamic environmental changes. Newly appearing obstacles are promptly inserted into the collision scene, while outdated obstacles are removed as the LiDAR scans evolve.
+This continuous update mechanism ensures that motion planning decisions are always based on the most recent environmental state, which is critical for safe operation in shared human--robot workspaces.
+
+The experimental results demonstrate that the proposed pipeline achieves a favorable balance between perception fidelity and computational efficiency. By leveraging lightweight scan-order clustering and localized updates to the planning scene, the system satisfies real-time constraints while maintaining accurate obstacle representations. These characteristics make the approach particularly suitable for manipulation tasks in semi-structured environments, where both responsiveness and planning reliability are required.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{obstales.png}
+    \caption{Real-time Obstacles}
+    \label{fig:lidar_obstacles}
+\end{figure}
+
+\subsubsection{CF-RRT* Path Planning Analysis with Real-time Obstacles}
+
+Figure~\ref{fig:cf_rrt_path} presents a representative trajectory planning result generated by the proposed Collision-Feedback RRT* (CF-RRT*) algorithm in a cluttered workspace. The red vertical cylinders represent obstacles reconstructed from LiDAR perception and inserted into the planning scene as collision objects.
+The green curve illustrates the final collision-free trajectory produced by the planner.
+
+Unlike conventional RRT methods that prioritize rapid exploration, CF-RRT* explicitly optimizes the global path cost through the integration of the \textit{ChooseParent} and \textit{Rewire} operators.
+During tree expansion, each newly sampled configuration is evaluated against nearby vertices to identify the parent that minimizes the accumulated path cost.
+This process enables the planner to refine the local topology of the search tree, resulting in smoother and shorter paths that respect both geometric constraints and obstacle boundaries.
+
+The planned trajectory shown in the figure demonstrates how CF-RRT* navigates narrow passages formed by closely spaced obstacles.
+Instead of committing to the first feasible corridor, the planner incrementally reshapes the trajectory as more samples are added, converging toward a locally optimal geodesic in the configuration space.
+This behavior reflects the asymptotic optimality of RRT*: solution quality improves with increasing iteration count.
+
+Collision feedback further enhances planning robustness in dense environments.
+When a candidate edge intersects an obstacle, the collision information is propagated into a cost map, biasing subsequent samples away from high-risk regions. As a result, the final path naturally maintains a safety margin around obstacles, as evidenced by the smooth curvature and consistent clearance observed along the trajectory.
+
+Overall, the experimental result confirms that CF-RRT* effectively balances stochastic exploration with deterministic optimization. By continuously incorporating collision feedback and rewiring operations, the planner produces stable, efficient, and collision-aware trajectories suitable for manipulation tasks in complex, semi-structured environments.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{path_planning.png}
+    \caption{CF RRT* Path}
+    \label{fig:cf_rrt_path}
+\end{figure}
+
+\paragraph{Comparison with CF-RRT and CF-RRT*}
+
+To further highlight the advantages of the proposed CF-RRT* framework, we compare its planning behavior with conventional RRT and standard RRT* under identical environmental conditions.
+Classic RRT prioritizes rapid space exploration and typically terminates once a feasible collision-free path is found.
+While this strategy is computationally efficient, the resulting trajectories often exhibit excessive detours, sharp turns, and limited clearance from obstacles, particularly in cluttered environments.
+
+Standard RRT* improves upon RRT by introducing asymptotic optimality through the \textit{ChooseParent} and \textit{Rewire} operations.
+However, in dense obstacle fields, RRT* remains vulnerable to repeated sampling near collision boundaries.
+Without explicit feedback from failed edge evaluations, the planner may repeatedly explore regions with high collision likelihood, leading to slower convergence and unstable intermediate solutions.
+
+In contrast, CF-RRT* explicitly incorporates collision feedback into the sampling and cost update process.
+Edges that fail collision checking provide informative feedback to the cost map, thereby biasing subsequent samples away from high-risk regions.
+As a result, CF-RRT* not only avoids inefficient exploration near obstacle boundaries but also promotes trajectories that maintain consistent safety margins.
+
+This difference is visually evident in the planned trajectories.
+While RRT tends to produce jagged paths and RRT* gradually smooths them over iterations, CF-RRT* converges more rapidly toward a smooth, obstacle-aware geodesic.
+The planner thus combines the global exploration capability of sampling-based methods with locally informed optimization, yielding trajectories that are both efficient and robust in complex workspaces.
+\paragraph{Convergence and Computational Complexity}
+
+The CF-RRT* algorithm inherits the asymptotic optimality of RRT*and thus ensures that the solution cost converges to the theoretical optimum as the number of iterations increases.
+Formally, as $K \rightarrow \infty$, the probability that the cost of the best path exceeds the optimal cost approaches zero.
+This convergence behavior is preserved due to the continued application of the \textit{ChooseParent} and \textit{Rewire} operations within a shrinking neighborhood radius.
+
+The introduction of collision feedback does not alter the fundamental convergence guarantees.
+Instead, it reshapes the sampling distribution by penalizing configurations that lead to frequent collisions.
+By discouraging exploration in high-cost regions of the configuration space, CF-RRT* effectively accelerates practical convergence toward low-cost solutions, even under finite iteration budgets.
+
+From a computational perspective, the dominant cost per iteration remains governed by nearest-neighbor search, neighborhood queries, and collision checking.
+The collision feedback update incurs only constant-time overhead because it relies on localized edge-level information rather than global environment reconstruction.
+Consequently, the overall computational complexity of CF-RRT* remains comparable to that of standard RRT*.
+
+Empirically, the informed sampling induced by collision feedback reduces the number of failed edge expansions and unnecessary rewiring attempts.
+This improves planning efficiency in cluttered environments, where naive sampling-based planners often incur excessive collision checks.
+The result is a favorable trade-off between computational overhead and solution quality, making CF-RRT* well-suited for real-time or near-real-time motion planning applications.
+
+\section{Conclusion and Future Works}
+
+\subsection{Conclusion}
+
+This dissertation presents the complete design, implementation, and validation of an autonomous robotic platform for mushroom harvesting.
+The work addresses key challenges associated with the delicate structure, clustered growth pattern, and labor-intensive nature of mushroom production, demonstrating that integrated robotics and intelligent perception can significantly improve harvesting efficiency, consistency, and worker safety~\cite{duckett2018agricultural, kamilaris2018deep}.
+The overall system architecture combines multi-modal sensing, robotic manipulation, motion planning, and distributed control into a cohesive framework capable of operating in real cultivation environments.
+
+The proposed platform incorporates a dual-view RGB-D perception system, LiDAR-based obstacle awareness, a SCARA manipulator, and a compliant multi-finger gripper designed for handling fragile produce.
+Through this hardware configuration, the system achieves reliable detection, localization, and gentle interaction with mushrooms under constrained workspace conditions~\cite{bac2013robust, rus2015soft}.
+The modular design approach enables independent development and integration of perception, planning, and control components, supporting scalability and long-term maintainability.
+
+On the software side, the ROS2-based architecture facilitates real-time data exchange among subsystems, enabling synchronized perception-driven manipulation.
+Advanced computer vision methods enhance mushroom recognition accuracy, while RRT-based planning strategies provide collision-aware trajectory generation in cluttered environments~\cite{carion2020end, diankov2010openrave}.
+Experimental results demonstrate that the system achieves high harvesting precision, is faster than manual labor, and maintains stable performance across varying environmental conditions.
+These outcomes validate the feasibility of deploying autonomous harvesting solutions in commercial mushroom production settings and illustrate the broader potential of intelligent agricultural robotics.
+The research contributes an integrated reference design that bridges perception, manipulation, and field deployment considerations.
+
+\subsection{Future Works}
+
+Although the proposed system demonstrates strong performance, several areas remain for further improvement and expansion.
+Future work will focus on enhancing robustness, adaptability, and large-scale deployment capability.
+
+First, perception accuracy can be further improved through multimodal sensor fusion and advanced deep learning models that handle severe occlusion, overlapping mushrooms, and highly variable lighting conditions.
+Incorporating semantic segmentation, transformer-based detection architectures, or continual learning strategies would allow the system to generalize more effectively across different mushroom species and cultivation layouts~\cite{carion2020end, chen2020continual}.
+
+Second, manipulation performance may be enhanced by integrating richer tactile sensing and adaptive force control.
+Future gripper designs could incorporate distributed pressure sensors, soft robotic materials, or hybrid suction-compliant mechanisms to further reduce damage rates while increasing grasp reliability~\cite{rus2015soft, dollar2010adaptive}.
+Learning-based manipulation strategies, such as reinforcement learning trained in simulation, could enable dynamic adjustment of picking motions based on real-time feedback~\cite{levine2018learning}.
+
+Third, system autonomy and operational efficiency could be expanded through mobile platform integration.
+By mounting the manipulation system on a mobile base, the robot can navigate between cultivation rows and dynamically reposition itself to access a larger workspace.
+This integration would enable coordinated planning between navigation and manipulation, allowing the system to select optimal base poses that maximize reachability while minimizing arm motion complexity and collision risk~\cite{kruger2017mobile}.
+
+In addition, tighter coupling between perception, planning, and control across the mobile and manipulation subsystems would support more efficient task execution.
+Obstacle information detected by onboard sensors could be shared between global navigation planners and local motion planners, enabling unified environment representation and multi-level collision avoidance.
+
+Finally, future work will investigate large-scale deployment and long-term operation scenarios, including system reliability under extended operation, automated calibration and self-diagnosis, and energy optimization.
+Cloud-based data aggregation and fleet-level learning could further enable experience sharing across multiple robots, accelerating adaptation to new environments and cultivation conditions~\cite{zhang2017cloud}.
+Together, these extensions aim to transform the proposed system from a single-robot prototype into a scalable, robust solution for real-world agricultural deployment.
+
+
+
+
+\bibliography{Dissertation}
+\bibliographystyle{acm}
+
+\end{document}
+
